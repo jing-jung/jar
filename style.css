@@ -1,0 +1,499 @@
+:root {
+  --bg-dark: #050505;
+  --text-light: #eae6df;
+  --text-muted: #9a948a;
+  --gold: #f4c95d;
+  --paper-bg: #f4ebd9;
+  --ink: #241f1c;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-dark);
+  color: var(--text-light);
+  font-family: 'Noto Serif KR', serif;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+body.stage-opening #canvas-container {
+  cursor: pointer;
+}
+
+/* 암실 비네팅 */
+#vignette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(5, 5, 5, 0) 24%,
+    rgba(5, 5, 5, 0.55) 62%,
+    rgba(5, 5, 5, 0.94) 100%
+  );
+  transition: opacity 0.6s ease;
+}
+
+/* 마우스 커서를 따라다니는 손전등 조명 */
+#flashlight-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+  background: radial-gradient(
+    240px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(255, 248, 230, 0.14) 0%,
+    rgba(255, 240, 210, 0.04) 45%,
+    rgba(0, 0, 0, 0) 75%
+  );
+}
+
+body.stage-puzzle #flashlight-overlay {
+  opacity: 1;
+}
+
+/* 폭발 섬광 오버레이 */
+#flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: #ffffff;
+  opacity: 0;
+}
+
+#flash-overlay.active {
+  animation: flashBang 0.9s ease-out forwards;
+}
+
+@keyframes flashBang {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ================= Stage 1: 촛불 트리거 ================= */
+#opening-ui {
+  position: fixed;
+  top: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+#opening-ui.ready {
+  opacity: 1;
+}
+
+#candle-btn {
+  pointer-events: auto;
+  position: relative;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  width: 54px;
+  height: 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: transform 0.25s ease;
+}
+
+#candle-btn:hover {
+  transform: scale(1.1);
+}
+
+.candle-glow {
+  position: absolute;
+  top: -10px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 195, 90, 0.55) 0%, rgba(255, 140, 40, 0) 70%);
+  animation: glowPulse 1.8s ease-in-out infinite alternate;
+}
+
+.candle-flame {
+  width: 14px;
+  height: 24px;
+  background: radial-gradient(ellipse at bottom, #fff7d6 10%, #ffb347 55%, #ff6a00 100%);
+  border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+  box-shadow: 0 0 18px rgba(255, 180, 70, 0.9);
+  animation: flicker 0.22s infinite alternate;
+  transform-origin: bottom center;
+}
+
+.flame-inner {
+  width: 6px;
+  height: 11px;
+  margin: 10px auto 0;
+  background: #ffffff;
+  border-radius: 50%;
+  opacity: 0.85;
+}
+
+.candle-wick {
+  width: 2px;
+  height: 5px;
+  background: #2b211a;
+}
+
+.candle-body {
+  width: 18px;
+  height: 36px;
+  background: linear-gradient(to right, #e6dcc8, #f7f1e3, #cfc2aa);
+  border-radius: 3px 3px 2px 2px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+.candle-hint {
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: rgba(244, 235, 217, 0.85);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  animation: hintFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes flicker {
+  0% { transform: scale(1) rotate(-2deg); }
+  100% { transform: scale(1.06, 0.94) rotate(2deg); }
+}
+
+@keyframes glowPulse {
+  0% { opacity: 0.65; transform: scale(0.95); }
+  100% { opacity: 1; transform: scale(1.1); }
+}
+
+@keyframes hintFloat {
+  0%, 100% { opacity: 0.65; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-4px); }
+}
+
+/* ================= Stage 2: 퍼즐 HUD & 인벤토리 ================= */
+#puzzle-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.hud-top-left {
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  background: rgba(12, 12, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  padding: 12px 18px;
+  border-radius: 10px;
+}
+
+.hud-title {
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+
+.hud-progress {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.hud-top-right {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  background: rgba(12, 12, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  padding: 10px 16px;
+  border-radius: 10px;
+}
+
+.controls-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-right: 3px;
+  font-family: monospace;
+  font-size: 0.75rem;
+  color: var(--text-light);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+}
+
+#drag-hud {
+  position: absolute;
+  bottom: 138px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 15, 18, 0.85);
+  border: 1px solid rgba(244, 201, 93, 0.45);
+  padding: 7px 16px;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  color: var(--gold);
+}
+
+#inventory-bar {
+  pointer-events: auto;
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 960px);
+  background: rgba(14, 14, 16, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+}
+
+.inventory-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.inventory-tip {
+  font-size: 0.75rem;
+  color: rgba(244, 201, 93, 0.8);
+}
+
+#inventory-slots {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  min-height: 62px;
+  padding-bottom: 4px;
+  align-items: center;
+}
+
+#inventory-slots::-webkit-scrollbar {
+  height: 6px;
+}
+
+#inventory-slots::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+}
+
+.inv-slot {
+  flex: 0 0 58px;
+  height: 58px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  position: relative;
+}
+
+.inv-slot:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+  background: rgba(244, 201, 93, 0.12);
+}
+
+.inv-slot canvas, .inv-slot svg {
+  pointer-events: none;
+}
+
+.inv-slot-tag {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.inv-slot-hint {
+  border-color: rgba(244, 201, 93, 0.35);
+}
+
+/* ================= Stage 3: 고장극풍 서간 모달 ================= */
+#letter-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.letter-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 5, 6, 0.82);
+  backdrop-filter: blur(6px);
+  animation: fadeIn 0.8s ease forwards;
+}
+
+.letter-scroll {
+  position: relative;
+  width: min(90vw, 680px);
+  max-height: 86vh;
+  overflow-y: auto;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(255, 252, 244, 0.65), transparent 60%),
+    linear-gradient(135deg, #f6eedc 0%, #ede0c8 50%, #e5d4b5 100%);
+  color: var(--ink);
+  border-radius: 6px;
+  border: 1px solid #cbb692;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.85),
+    inset 0 0 42px rgba(139, 108, 66, 0.22);
+  padding: 48px 44px 36px;
+  animation: scrollReveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.decor-plum {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 240px;
+  pointer-events: none;
+}
+
+.decor-mountain {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 320px;
+  pointer-events: none;
+}
+
+.letter-inner {
+  position: relative;
+  z-index: 2;
+}
+
+.letter-seal {
+  display: inline-block;
+  border: 2px solid #9e2a2b;
+  color: #9e2a2b;
+  font-family: 'Gowun Batang', serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 4px 8px;
+  letter-spacing: 0.1em;
+  margin-bottom: 14px;
+  opacity: 0.85;
+}
+
+.letter-heading {
+  font-family: 'Gowun Batang', serif;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1d1815;
+  margin-bottom: 24px;
+  border-bottom: 1px solid rgba(58, 47, 42, 0.2);
+  padding-bottom: 12px;
+}
+
+.letter-body {
+  font-family: 'Gowun Batang', serif;
+  font-size: 1.12rem;
+  line-height: 1.95;
+  white-space: pre-wrap;
+  min-height: 180px;
+  color: #241f1c;
+}
+
+.ink-char {
+  display: inline-block;
+  opacity: 0;
+  filter: blur(2px);
+  animation: inkFade 0.45s ease forwards;
+}
+
+@keyframes inkFade {
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+.letter-footer {
+  margin-top: 32px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+#replay-btn {
+  background: #3a2f2a;
+  color: #f4ebd9;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 4px;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+#replay-btn:hover {
+  background: #53443d;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scrollReveal {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

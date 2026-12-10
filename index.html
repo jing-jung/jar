@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Broken Porcelain — 깨진 달항아리 복원</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Three.js 캔버스 컨테이너 -->
+  <div id="canvas-container"></div>
+
+  <!-- Stage 1: 암실 비네팅 & 마우스 손전등 오버레이 -->
+  <div id="vignette-overlay"></div>
+  <div id="flashlight-overlay"></div>
+  <div id="flash-overlay"></div>
+
+  <!-- Stage 2: 퍼즐 HUD -->
+  <div id="puzzle-hud" class="hidden">
+    <div class="hud-top-left">
+      <div class="hud-title">THE BROKEN PORCELAIN</div>
+      <div class="hud-progress">
+        복원 진행도: <span id="progress-count">0</span> / <span id="progress-total">79</span>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="controls-guide">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 작업대 이동</span>
+        <span><kbd>휠</kbd> 줌 인/아웃</span>
+        <span><kbd>더블클릭</kbd> 파편 수집</span>
+        <span><kbd>좌클릭 드래그</kbd> 항아리 회전 / 파편 배치</span>
+        <span><kbd>Q</kbd><kbd>E</kbd> 드래그 중 파편 회전</span>
+      </div>
+    </div>
+
+    <!-- 드래그 중인 파편 각도 안내 -->
+    <div id="drag-hud" class="hidden">
+      회전 각도: <span id="drag-angle">0°</span> (<kbd>Q</kbd> / <kbd>E</kbd> 또는 <kbd>휠</kbd>로 회전 후 놓기)
+    </div>
+
+    <!-- 하단 고정 인벤토리 바 -->
+    <div id="inventory-bar">
+      <div class="inventory-header">
+        <span>수집한 파편 (<span id="inventory-count">0</span>)</span>
+        <span class="inventory-tip">파편을 끌어와 항아리에 맞춰보세요</span>
+      </div>
+      <div id="inventory-slots"></div>
+    </div>
+  </div>
+
+  <!-- Stage 3: 고장극풍 서간(書簡) 모달 -->
+  <div id="letter-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="letter-title">
+    <div class="letter-backdrop"></div>
+    <div class="letter-scroll">
+      <!-- 우측 상단 수묵 매화 장식 SVG -->
+      <svg class="decor-plum" viewBox="0 0 260 220" aria-hidden="true">
+        <path d="M250,15 C200,45 170,55 120,95 C85,122 50,135 20,170" fill="none" stroke="#3a2f2a" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
+        <path d="M165,62 C155,35 135,20 115,12" fill="none" stroke="#3a2f2a" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
+        <path d="M108,104 C95,82 70,76 48,80" fill="none" stroke="#3a2f2a" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+        <g fill="#a94442" opacity="0.78">
+          <circle cx="115" cy="14" r="6"/><circle cx="123" cy="18" r="5"/><circle cx="109" cy="21" r="5"/>
+          <circle cx="48" cy="80" r="6"/><circle cx="55" cy="74" r="5"/><circle cx="43" cy="73" r="5"/>
+          <circle cx="22" cy="168" r="5.5"/><circle cx="29" cy="163" r="4.5"/><circle cx="16" cy="161" r="4.5"/>
+          <circle cx="145" cy="75" r="5"/><circle cx="152" cy="81" r="4.5"/>
+        </g>
+        <g fill="#5c2c2a" opacity="0.8">
+          <circle cx="116" cy="18" r="2"/>
+          <circle cx="49" cy="76" r="2"/>
+          <circle cx="22" cy="164" r="2"/>
+        </g>
+      </svg>
+
+      <!-- 좌측 하단 안개 낀 산등성이 & 초가집 실루엣 SVG -->
+      <svg class="decor-mountain" viewBox="0 0 360 180" aria-hidden="true">
+        <path d="M0,180 L0,115 Q55,65 120,105 Q175,135 245,85 Q300,50 360,110 L360,180 Z" fill="#4a4742" opacity="0.22"/>
+        <path d="M0,180 L0,135 Q70,95 145,130 Q210,155 295,120 L360,145 L360,180 Z" fill="#3a3733" opacity="0.32"/>
+        <!-- 작은 초가집 실루엣 -->
+        <g transform="translate(68, 118)" fill="#2c2926" opacity="0.68">
+          <path d="M0,14 L18,0 L36,14 Z"/>
+          <rect x="6" y="14" width="24" height="14"/>
+          <rect x="14" y="18" width="7" height="10" fill="#e6dcc8"/>
+        </g>
+      </svg>
+
+      <div class="letter-inner">
+        <div class="letter-seal" aria-hidden="true">生辰</div>
+        <h2 id="letter-title" class="letter-heading">달항아리에 담긴 마음</h2>
+        <div id="letter-body" class="letter-body"></div>
+        <div class="letter-footer">
+          <button id="replay-btn" type="button">다시 감상하기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js r128 & CryptoJS 4.1.1 CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
