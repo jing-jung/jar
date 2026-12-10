@@ -555,7 +555,7 @@ window.addEventListener('pointermove', (e) => {
     const dy = e.clientY - state.lastPointer.y;
     state.lastPointer = { x: e.clientX, y: e.clientY };
 
-    jarGroup.rotation.y += dx * 0.008;
+    jarGroup.rotation.y += dx * 0.012;
     jarGroup.rotation.x = Math.max(
       -0.75,
       Math.min(0.75, jarGroup.rotation.x + dy * 0.006)
