@@ -230,8 +230,54 @@ const kintsugiMaterial = new THREE.LineBasicMaterial({
   opacity: 0,
 });
 
-// ==================== Stage 1: 클릭 -> 줌 아웃 -> 발광 + 줌 인 상승 -> 3D 물리 폭발 ====================
+// ==================== Stage 1: 클릭 -> 축소·응축 -> 공중 부양·입자·진동 -> 0.2초 정적 -> 3D 물리 폭발 ====================
 const physicsShards = [];
+let chargeParticles = null;
+let chargeParticleVelocities = null;
+
+function spawnChargeParticles() {
+  if (chargeParticles) return;
+  const count = 90;
+  const positions = new Float32Array(count * 3);
+  const velocities = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 0.35 + Math.random() * 0.45;
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.cos(phi);
+    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+    const speed = 0.7 + Math.random() * 1.4;
+    velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
+    velocities[i * 3 + 1] = (Math.cos(phi) * 0.6 + 0.35) * speed;
+    velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xfff8e6,
+    size: 0.085,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  chargeParticles = new THREE.Points(geo, mat);
+  chargeParticleVelocities = velocities;
+  scene.add(chargeParticles);
+}
+
+function disposeChargeParticles() {
+  if (!chargeParticles) return;
+  scene.remove(chargeParticles);
+  chargeParticles.geometry.dispose();
+  chargeParticles.material.dispose();
+  chargeParticles = null;
+  chargeParticleVelocities = null;
+}
 
 container.addEventListener('click', () => {
   if (state.stage !== 'opening') return;
@@ -239,7 +285,7 @@ container.addEventListener('click', () => {
   state.chargeTimer = 0;
   document.body.classList.remove('stage-opening');
 
-  soundEngine.playChargeUp(3.4);
+  soundEngine.playChargeUp(3.2);
 });
 
 function triggerExplosion() {
@@ -247,8 +293,11 @@ function triggerExplosion() {
   flashOverlay.classList.add('active');
   soundEngine.playExplosion();
   chargeLight.intensity = 0;
+  ambientLight.intensity = 0.22;
+  centerSpot.intensity = 2.5;
+  disposeChargeParticles();
 
-  // 폭발 직전의 확대·상승된 항아리 월드 행렬 기준으로 파편 출발 위치 계산
+  // 폭발 직전의 상승·축소된 항아리 월드 행렬 기준으로 파편 출발 위치 계산
   jarGroup.updateMatrixWorld(true);
   const burstMatrix = jarGroup.matrixWorld.clone();
   const burstQuat = jarGroup.quaternion.clone();
@@ -396,7 +445,14 @@ function renderInventory() {
   inventoryCountEl.textContent = String(state.inventoryIds.length);
   inventorySlotsEl.innerHTML = '';
 
-  state.inventoryIds.forEach((shardId) => {
+  // 입구/굽 테두리 힌트 파편을 인벤토리 앞쪽에 우선 정렬
+  const orderedIds = [...state.inventoryIds].sort((a, b) => {
+    const ha = state.shards[a].isHint ? 0 : 1;
+    const hb = state.shards[b].isHint ? 0 : 1;
+    return ha - hb || a - b;
+  });
+
+  orderedIds.forEach((shardId) => {
     const shard = state.shards[shardId];
     const slot = document.createElement('div');
     slot.className = `inv-slot${shard.isHint ? ' inv-slot-hint' : ''}`;
@@ -468,14 +524,42 @@ function updateDragMeshTransform(clientX, clientY) {
   const deg = Math.round((((state.dragAngle * 180) / Math.PI) % 360 + 360) % 360);
   dragAngleEl.textContent = `${deg}°`;
 
-  // 스냅 가능 영역에 들어오면 은은한 금빛 발광으로 피드백 제공
-  const isFit = evaluateShardFit(shard, state.dragMesh);
+  // 정답 위치 근접도 및 회전 판정 -> 자석 스냅 + 금빛 발광 피드백
+  const fit = evaluateShardFit(shard, state.dragMesh);
+  if (fit.isFit) {
+    state.dragMesh.position.lerp(fit.targetWorldPos, 0.78);
+    state.dragMesh.quaternion.slerp(jarGroup.quaternion, 0.78);
+  }
+
+  dragHud.classList.toggle('snap-ready', fit.isFit);
   state.dragMesh.material.forEach((m) => {
     if (m.emissive) {
-      m.emissive.setHex(isFit ? 0xd4af37 : 0x000000);
-      m.emissiveIntensity = isFit ? 0.55 : 0;
+      m.emissive.setHex(fit.proximityGlow > 0.02 ? 0xd4af37 : 0x000000);
+      m.emissiveIntensity = fit.proximityGlow;
     }
   });
+}
+
+function getScreenPlaneTwist(shard, dragQuat, jarQuat, camDir) {
+  const ref = Math.abs(shard.normalLocal.y) < 0.9
+    ? new THREE.Vector3(0, 1, 0)
+    : new THREE.Vector3(1, 0, 0);
+  const tangentLocal = new THREE.Vector3().crossVectors(ref, shard.normalLocal).normalize();
+
+  const dragTangent = tangentLocal.clone().applyQuaternion(dragQuat);
+  dragTangent.addScaledVector(camDir, -dragTangent.dot(camDir));
+
+  const targetTangent = tangentLocal.clone().applyQuaternion(jarQuat);
+  targetTangent.addScaledVector(camDir, -targetTangent.dot(camDir));
+
+  if (dragTangent.lengthSq() < 1e-6 || targetTangent.lengthSq() < 1e-6) {
+    return dragQuat.angleTo(jarQuat);
+  }
+
+  dragTangent.normalize();
+  targetTangent.normalize();
+  const dot = Math.max(-1, Math.min(1, dragTangent.dot(targetTangent)));
+  return Math.acos(dot);
 }
 
 function evaluateShardFit(shard, dragMesh) {
@@ -487,17 +571,26 @@ function evaluateShardFit(shard, dragMesh) {
     .normalize();
 
   const toCamera = new THREE.Vector3().subVectors(camera.position, targetWorldPos).normalize();
-  const isFacingFront = worldNormal.dot(toCamera) > 0.05;
+  const isFacingFront = worldNormal.dot(toCamera) > 0.0;
 
   const targetNDC = targetWorldPos.clone().project(camera);
   const distNDC = Math.hypot(targetNDC.x - state.mouseNDC.x, targetNDC.y - state.mouseNDC.y);
-  const isPositionMatch = distNDC < 0.16;
+  const isPositionMatch = distNDC < 0.22;
 
-  // 드래그 중인 3D 파편의 실제 월드 회전과 항아리 상의 목표 회전 비교
-  const angleDiff = dragMesh.quaternion.angleTo(jarGroup.quaternion);
-  const isAngleMatch = angleDiff < 0.72; // 약 ±41도
+  const camDir = new THREE.Vector3();
+  camera.getWorldDirection(camDir);
+  const angleDiff = getScreenPlaneTwist(shard, dragMesh.quaternion, jarGroup.quaternion, camDir);
+  const isAngleMatch = angleDiff < 0.78; // 약 ±45도
 
-  return isFacingFront && isPositionMatch && isAngleMatch;
+  const isFit = isFacingFront && isPositionMatch && isAngleMatch;
+  let proximityGlow = 0;
+  if (isFacingFront && distNDC < 0.34) {
+    const posFactor = 1 - distNDC / 0.34;
+    const angleFactor = Math.max(0.25, 1 - angleDiff / Math.PI);
+    proximityGlow = isFit ? 0.65 : Math.min(0.45, posFactor * angleFactor * 0.55);
+  }
+
+  return { isFit, proximityGlow, targetWorldPos, isFacingFront, distNDC, angleDiff };
 }
 
 function dropDraggedShard() {
@@ -505,15 +598,16 @@ function dropDraggedShard() {
 
   const shardId = state.draggingShardId;
   const shard = state.shards[shardId];
-  const isFit = evaluateShardFit(shard, state.dragMesh);
+  const fit = evaluateShardFit(shard, state.dragMesh);
 
   scene.remove(state.dragMesh);
   state.dragMesh.material.forEach((m) => m.dispose());
   state.dragMesh = null;
   state.draggingShardId = null;
   dragHud.classList.add('hidden');
+  dragHud.classList.remove('snap-ready');
 
-  if (isFit) {
+  if (fit.isFit) {
     snapShardToJar(shard);
   } else {
     soundEngine.playReject();
@@ -699,49 +793,72 @@ function animate() {
     jarGroup.rotation.y += dt * 0.45;
   }
 
-  // Stage 1-B: 클릭 -> 회전 정지 & 천천히 뒤로(줌아웃) -> 잠깐 멈춤 -> 빛나며 위로 올라가고 커지다 폭발
+  // Stage 1-B: 카메라 고정 -> 축소·빛 응축 -> 공중 부양·가속 회전·빛 입자·진동 -> 0.2초 정적 -> 폭발
   if (state.stage === 'charging') {
     state.chargeTimer += dt;
     const t = state.chargeTimer;
 
-    if (t < 1.3) {
-      // Phase 1 (0 ~ 1.3s): 회전 멈추고 천천히 뒤로 물러남
-      const p1 = t / 1.3;
+    if (t < 1.1) {
+      // Phase 1 (0 ~ 1.1s): 카메라 고정, 서서히 작아지며 내부 백색 빛 응축 & 주변 조명 밝아짐
+      const p1 = t / 1.1;
       const easeInOut = p1 < 0.5 ? 2 * p1 * p1 : 1 - Math.pow(-2 * p1 + 2, 2) / 2;
-      state.zoomDist = 10.6 + 6.2 * easeInOut;
-    } else if (t < 1.85) {
-      // Phase 2 (1.3 ~ 1.85s): 잠깐 정적 속에서 멈춤
-      state.zoomDist = 16.8;
-    } else {
-      // Phase 3 (1.85 ~ 3.4s): 점점 하얗게 빛나면서 항아리가 위로 올라가고 커짐
-      const p3 = Math.min(1, (t - 1.85) / 1.55);
-      const easeOut = 1 - Math.pow(1 - p3, 2.2);
-      const glowCurve = p3 * p3;
+      jarGroup.scale.setScalar(1.0 - 0.38 * easeInOut);
+      jarGroup.rotation.y += dt * (0.45 + 0.45 * p1);
 
-      jarGroup.scale.setScalar(1.0 + 0.65 * easeOut);
+      if (intactJar) {
+        intactJar.material.emissiveIntensity = 0.02 + 1.38 * easeInOut;
+      }
+      chargeLight.intensity = 3.2 * easeInOut;
+      ambientLight.intensity = 0.22 + 0.43 * easeInOut;
+      centerSpot.intensity = 2.5 + 1.3 * easeInOut;
+    } else if (t < 3.0) {
+      // Phase 2 (1.1 ~ 3.0s): 작아진 채 위로 상승, 회전 가속, 빛 입자 확산, 직전 진동
+      const p2 = (t - 1.1) / 1.9;
+      const easeOut = 1 - Math.pow(1 - p2, 2.0);
+      const liftY = 1.65 * easeOut;
 
-      const shake = p3 > 0.6 ? 0.04 * ((p3 - 0.6) / 0.4) : 0;
-      const liftY = 1.9 * easeOut;
+      jarGroup.scale.setScalar(0.62);
+      jarGroup.rotation.y += dt * (0.9 + 8.6 * p2 * p2);
+
+      const shake = p2 > 0.65 ? 0.032 * ((p2 - 0.65) / 0.35) : 0;
       jarGroup.position.set(
         (Math.random() - 0.5) * shake,
         liftY + (Math.random() - 0.5) * shake,
         (Math.random() - 0.5) * shake
       );
 
-      state.lookY = -0.15 + 1.0 * easeOut;
-
       if (intactJar) {
-        intactJar.material.emissiveIntensity = 0.02 + 3.0 * glowCurve;
+        intactJar.material.emissiveIntensity = 1.4 + 1.8 * p2;
       }
-      chargeLight.intensity = 7.5 * glowCurve;
+      chargeLight.intensity = 3.2 + 4.8 * p2;
       chargeLight.position.y = 0.2 + liftY;
+      ambientLight.intensity = 0.65 + 0.35 * p2;
+      centerSpot.intensity = 3.8 + 0.8 * p2;
 
-      if (p3 >= 1) {
-        triggerExplosion();
+      if (!chargeParticles) spawnChargeParticles();
+      if (chargeParticles && chargeParticleVelocities) {
+        chargeParticles.position.set(0, liftY, 0);
+        chargeParticles.material.opacity = Math.min(0.9, p2 * 1.4);
+        const posAttr = chargeParticles.geometry.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          posAttr.array[i * 3] += chargeParticleVelocities[i * 3] * dt;
+          posAttr.array[i * 3 + 1] += chargeParticleVelocities[i * 3 + 1] * dt;
+          posAttr.array[i * 3 + 2] += chargeParticleVelocities[i * 3 + 2] * dt;
+        }
+        posAttr.needsUpdate = true;
       }
+    } else if (t < 3.2) {
+      // Phase 3 (3.0 ~ 3.2s): 폭발 직전 0.2초의 짧은 정적 (회전·진동 멈춤)
+      jarGroup.scale.setScalar(0.62);
+      jarGroup.position.set(0, 1.65, 0);
+      if (intactJar) {
+        intactJar.material.emissiveIntensity = 3.2;
+      }
+      chargeLight.intensity = 8.0;
+      chargeLight.position.y = 1.85;
+    } else {
+      triggerExplosion();
     }
-
-    applyCameraTransform(true);
   }
 
   if (state.stage === 'exploding') {

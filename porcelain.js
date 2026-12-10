@@ -106,16 +106,16 @@ export function createPorcelainMaterials(envMap, isHint = false) {
     reflectivity: 0.9,
     envMap,
     envMapIntensity: 1.18,
-    emissive: isHint ? 0x3a2e14 : 0x000000,
-    emissiveIntensity: isHint ? 0.12 : 0,
+    emissive: isHint ? 0xd4af37 : 0x000000,
+    emissiveIntensity: isHint ? 0.18 : 0,
   });
 
   const fractureEdgeMat = new THREE.MeshStandardMaterial({
     color: 0xc5bdb0,
     roughness: 0.88,
     metalness: 0.0,
-    emissive: isHint ? 0x2a200c : 0x000000,
-    emissiveIntensity: isHint ? 0.1 : 0,
+    emissive: isHint ? 0xb58d28 : 0x000000,
+    emissiveIntensity: isHint ? 0.15 : 0,
   });
 
   return [glazedMat, fractureEdgeMat];

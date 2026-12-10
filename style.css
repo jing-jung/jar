@@ -270,6 +270,13 @@ kbd {
   border-radius: 20px;
   font-size: 0.85rem;
   color: var(--gold);
+  transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+#drag-hud.snap-ready {
+  background: rgba(58, 42, 14, 0.92);
+  border-color: var(--gold);
+  box-shadow: 0 0 18px rgba(244, 201, 93, 0.45);
 }
 
 #inventory-bar {
@@ -353,7 +360,13 @@ kbd {
 }
 
 .inv-slot-hint {
-  border-color: rgba(244, 201, 93, 0.35);
+  border-color: rgba(244, 201, 93, 0.55);
+  background: rgba(244, 201, 93, 0.08);
+}
+
+.inv-slot-hint .inv-slot-tag {
+  color: var(--gold);
+  font-weight: 500;
 }
 
 /* ================= Stage 3: 고장극풍 서간 모달 ================= */
