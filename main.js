@@ -59,6 +59,7 @@ const dragAngleEl = document.getElementById('drag-angle');
 const letterModal = document.getElementById('letter-modal');
 const letterBodyEl = document.getElementById('letter-body');
 const replayBtn = document.getElementById('replay-btn');
+const reopenLetterBtn = document.getElementById('reopen-letter-btn');
 
 // ==================== Three.js 씬 & 환경맵 초기화 ====================
 const scene = new THREE.Scene();
@@ -662,6 +663,12 @@ function openLetterModal() {
 
 replayBtn.addEventListener('click', () => {
   letterModal.classList.add('hidden');
+  reopenLetterBtn.classList.remove('hidden');
+});
+
+reopenLetterBtn.addEventListener('click', () => {
+  reopenLetterBtn.classList.add('hidden');
+  letterModal.classList.remove('hidden');
 });
 
 // ==================== 메인 애니메이션 루프 ====================

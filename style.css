@@ -482,6 +482,28 @@ kbd {
   background: #53443d;
 }
 
+#reopen-letter-btn {
+  position: fixed;
+  bottom: 28px;
+  right: 28px;
+  z-index: 40;
+  background: rgba(244, 235, 217, 0.92);
+  color: #3a2f2a;
+  border: 1px solid rgba(212, 175, 55, 0.65);
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 0.9rem;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+#reopen-letter-btn:hover {
+  background: #fff9ec;
+  transform: translateY(-2px);
+}
+
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
