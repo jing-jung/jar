@@ -56,10 +56,11 @@
   * **비주얼**: 중국 사극(고장극) 분위기의 따뜻한 아이보리빛 선지(화선지) 질감 배경.
   * **장식 요소**: 우측 상단에 은은한 수묵 매화 가지, 좌측 하단에 안개 낀 산등성이와 초가집 실루엣 배치.
   * **텍스트 연출**: 붓글씨 스타일 웹폰트 적용, 먹물이 번지듯 한 글자씩 순차 페이드인(Fade-in) 출력.
-* **AES-256 편지 보안 (`cryptoUtil.js`)**:
-  * GitHub Public 저장소에서 코드 검사기(F12)로 편지 내용을 미리 볼 수 없도록 원문을 AES 암호화(`ENCRYPTED_PAYLOAD`)하여 저장.
-  * 79개 조각이 모두 제자리에 결합되었을 때(조립 순서와 무관한 완성 상태의 고정 인덱스 해시 키) 런타임 복호화를 수행.
-  * 개발자가 추후 편지 문구만 작성해 암호문을 추출할 수 있는 별도 암호화 유틸리티 함수 제공.
+* **AES-256-GCM 편지 봉인 (`cryptoUtil.js`)**:
+  * GitHub Pages에 올려도 편지 원문이 보이지 않도록, 저장소에는 암호문(`ENCRYPTED_PAYLOAD`)만 둔다.
+  * 키는 게임 밖에서 전달한 비밀번호와 암호문마다 다른 Salt로 PBKDF2-SHA256(600,000회)에서 만들고, 랜덤 IV와 AES-GCM으로 변조도 검증한다. 비밀번호는 소스에 넣지 않는다.
+  * 79개 파편을 모두 맞춘 뒤 모달에서 비밀번호를 입력해야 본문이 열린다. 비밀번호가 틀리거나 암호문이 바뀌면 편지를 보여 주지 않는다.
+  * 개발자는 `node scripts/encrypt-letter.mjs`로 암호문만 만들어 교체한다. 새로고침하면 비밀번호를 다시 입력한다.
 
 ---
 
@@ -69,7 +70,7 @@
 * **Frontend Core**: HTML5, CSS3, Vanilla JavaScript (ES6+ Modules)
 * **3D Graphics**: Three.js (`r128` CDN)
 * **Audio**: Web Audio API (외부 음원 파일 의존성 없는 자체 효과음 합성)
-* **Security**: CryptoJS (`4.1.1` CDN)
+* **Security**: Web Crypto API (AES-256-GCM, PBKDF2-SHA256). 서버나 Cloudflare Workers 없음
 
 ### 4.2. 디렉터리 구조
 ```text
@@ -79,7 +80,10 @@ broken-porcelain-birthday/
 ├── main.js           # Three.js 씬, 오프닝 폭발, 작업대 패닝/줌, 회전·드롭 판정, 피날레 제어
 ├── porcelain.js      # 달항아리 LatheGeometry 생성 및 79조각 보로노이 분할/파편 메시 생성기
 ├── audio.js          # Web Audio API 기반 폭발음, 결합음('착!'), 오답 타격음('탕!'), 킨츠기 사운드 합성
-└── cryptoUtil.js     # 편지 텍스트 AES-256 암호화 생성기 및 런타임 복호화 모듈
+├── cryptoUtil.js     # 편지 암호문과 AES-256-GCM 복호화 모듈
+└── scripts/
+    ├── encrypt-letter.mjs      # 개발자용 암호문 생성 (원문·비밀번호는 저장하지 않음)
+    └── test-letter-crypto.mjs  # 비밀번호·변조·빈 값 검증
 ```
 
 ---

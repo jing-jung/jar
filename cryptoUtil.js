@@ -1,67 +1,189 @@
-// AES-256 편지 보안 모듈 (CryptoJS 4.1.1 기반)
-// 개발자용 암호문 생성기: 콘솔에서 window.generateEncryptedLetter("내용") 호출 가능
+// AES-256-GCM + PBKDF2-SHA256 편지 봉인 (Web Crypto API)
+// 편지 원문과 복호화 비밀번호는 이 파일과 저장소의 어디에도 두지 않습니다.
+//
+// 암호문 교체:
+//   node scripts/encrypt-letter.mjs
+//   또는  node scripts/encrypt-letter.mjs --file 편지파일.txt --write
+// 비밀번호는 게임 밖에서만 전달합니다. 코드, HTML, 환경 변수, 커밋에 적지 않습니다.
 
-// 기본 내장된 생일 축하 편지 암호문 (79개 파편 모두 제자리에 결합 시 복호화)
-// ※ 실제 사용 시 아래 ENCRYPTED_PAYLOAD를 본인의 편지 암호문으로 교체하세요.
-export const ENCRYPTED_PAYLOAD =
-  'U2FsdGVkX1/8vJ9m2xL+K0qPzN7wR3tY5uA1sD4fG6hJ8kL0zX2cV4bN6mQ8wE0rT2yU4iO6pA8sD0fG2hJ4kL6zX8cV0bN2mQ4wE6rT8yU0iO2pA4sD6fG8hJ0kL2zX4cV6bN8mQ0wE2rT4yU6iO8pA0sD2fG4hJ6kL8zX0cV2bN4mQ6wE8rT0yU2iO4pA6sD8fG0hJ2kL4zX6cV8bN0mQ2wE4rT6yU8iO0p';
+const MIN_ITERATIONS = 100000;
+const DEFAULT_ITERATIONS = 600000;
+const SALT_BYTES = 16;
+const IV_BYTES = 12;
+const GCM_TAG_BYTES = 16;
+const AAD_TEXT = 'BROKEN_PORCELAIN_LETTER_V1';
 
-const FALLBACK_DEV_LETTER = `생일 진심으로 축하해!
+// <ENCRYPTED_PAYLOAD>
+export const ENCRYPTED_PAYLOAD = {
+  v: 1,
+  alg: 'AES-256-GCM',
+  kdf: 'PBKDF2-SHA256',
+  iterations: 600000,
+  salt: '',
+  iv: '',
+  ciphertext: '',
+};
+// </ENCRYPTED_PAYLOAD>
 
-깨져버린 달항아리 79조각을 끝까지 포기하지 않고
-하나하나 제자리에 맞춰준 너의 끈기에 박수를 보낸다.
-
-금빛으로 이어진 이 항아리처럼,
-네가 지나온 시간과 앞으로 마주할 모든 날들도
-찬란하고 단단하게 빛나기를 진심으로 바랄게.
-
-오늘 하루 세상에서 가장 행복한 생일 보내!`;
-
-/**
- * 79개 조각이 모두 제자리에 결합된 완성 상태로부터 결정론적 해시 키를 생성합니다.
- * (조립 순서와 무관하게 79개의 고정 인덱스/시드 조합으로 동일 키 도출)
- */
-export function deriveCompletionKey(totalPieces, pieceHashes) {
-  if (!window.CryptoJS) {
-    throw new Error('CryptoJS가 로드되지 않았습니다.');
+function getCrypto() {
+  const c = globalThis.crypto;
+  if (!c || !c.subtle || !c.getRandomValues) {
+    throw new Error('WEB_CRYPTO_UNAVAILABLE');
   }
-  const canonical = pieceHashes
-    .slice()
-    .sort()
-    .join('|');
-  return window.CryptoJS.SHA256(`BROKEN_PORCELAIN::${totalPieces}::${canonical}`).toString();
+  return c;
+}
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64) {
+  if (typeof b64 !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b64)) {
+    throw new Error('INVALID_PAYLOAD');
+  }
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function deriveAesGcmKey(password, saltBytes, iterations, usages) {
+  const cryptoObj = getCrypto();
+  const keyMaterial = await cryptoObj.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveKey']
+  );
+
+  return cryptoObj.subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes,
+      iterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    usages
+  );
+}
+
+function assertPayloadShape(payload) {
+  if (
+    !payload ||
+    payload.v !== 1 ||
+    payload.alg !== 'AES-256-GCM' ||
+    payload.kdf !== 'PBKDF2-SHA256' ||
+    !Number.isInteger(payload.iterations) ||
+    payload.iterations < MIN_ITERATIONS ||
+    typeof payload.salt !== 'string' ||
+    typeof payload.iv !== 'string' ||
+    typeof payload.ciphertext !== 'string'
+  ) {
+    throw new Error('INVALID_PAYLOAD');
+  }
+  if (payload.salt === '' && payload.iv === '' && payload.ciphertext === '') {
+    throw new Error('PAYLOAD_NOT_CONFIGURED');
+  }
 }
 
 /**
- * 개발자가 새 편지 문구를 AES-256으로 암호화할 때 사용하는 유틸리티 함수
+ * 평문을 비밀번호로 암호화해 ENCRYPTED_PAYLOAD 객체를 만듭니다.
+ * 반환값에는 비밀번호와 평문이 들어 있지 않습니다.
  */
-export function encryptLetter(plainText, totalPieces, pieceHashes) {
-  const key = deriveCompletionKey(totalPieces, pieceHashes);
-  return window.CryptoJS.AES.encrypt(plainText, key).toString();
+export async function encryptLetter(plainText, password, iterations = DEFAULT_ITERATIONS) {
+  if (typeof plainText !== 'string' || plainText.length === 0) {
+    throw new Error('EMPTY_PLAINTEXT');
+  }
+  if (typeof password !== 'string' || password.length === 0) {
+    throw new Error('EMPTY_PASSWORD');
+  }
+  if (!Number.isInteger(iterations) || iterations < MIN_ITERATIONS) {
+    throw new Error('WEAK_KDF');
+  }
+
+  const cryptoObj = getCrypto();
+  const salt = cryptoObj.getRandomValues(new Uint8Array(SALT_BYTES));
+  const iv = cryptoObj.getRandomValues(new Uint8Array(IV_BYTES));
+  const key = await deriveAesGcmKey(password, salt, iterations, ['encrypt']);
+  const encryptedBuf = await cryptoObj.subtle.encrypt(
+    {
+      name: 'AES-GCM',
+      iv,
+      additionalData: new TextEncoder().encode(AAD_TEXT),
+    },
+    key,
+    new TextEncoder().encode(plainText)
+  );
+
+  return {
+    v: 1,
+    alg: 'AES-256-GCM',
+    kdf: 'PBKDF2-SHA256',
+    iterations,
+    salt: bytesToBase64(salt),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(encryptedBuf)),
+  };
 }
 
 /**
- * 79조각이 모두 결합되었을 때 암호문을 복호화합니다.
+ * 79개 파편이 모두 맞춰진 뒤에만 비밀번호로 암호문을 인증 복호화합니다.
+ * 비밀번호가 다르거나 암호문이 바뀌면 AES-GCM 검증이 실패합니다.
  */
-export function decryptLetter(placedCount, totalPieces, pieceHashes, customPayload = ENCRYPTED_PAYLOAD) {
+export async function decryptLetter(
+  placedCount,
+  totalPieces,
+  password,
+  payload = ENCRYPTED_PAYLOAD
+) {
   if (placedCount < totalPieces) {
-    return null;
+    throw new Error('PUZZLE_INCOMPLETE');
   }
+  if (typeof password !== 'string' || password.length === 0) {
+    throw new Error('EMPTY_PASSWORD');
+  }
+
+  assertPayloadShape(payload);
+
+  const salt = base64ToBytes(payload.salt);
+  const iv = base64ToBytes(payload.iv);
+  const ciphertext = base64ToBytes(payload.ciphertext);
+  if (salt.length !== SALT_BYTES || iv.length !== IV_BYTES || ciphertext.length < GCM_TAG_BYTES) {
+    throw new Error('INVALID_PAYLOAD');
+  }
+
+  const key = await deriveAesGcmKey(password, salt, payload.iterations, ['decrypt']);
 
   try {
-    const key = deriveCompletionKey(totalPieces, pieceHashes);
-    const bytes = window.CryptoJS.AES.decrypt(customPayload, key);
-    const decoded = bytes.toString(window.CryptoJS.enc.Utf8);
-    if (decoded && decoded.trim().length > 0) {
-      return decoded;
+    const decryptedBuf = await getCrypto().subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv,
+        additionalData: new TextEncoder().encode(AAD_TEXT),
+      },
+      key,
+      ciphertext
+    );
+    const decoded = new TextDecoder('utf-8', { fatal: true }).decode(decryptedBuf);
+    if (!decoded) {
+      throw new Error('DECRYPT_FAILED');
     }
+    return decoded;
   } catch (err) {
-    // 기본 더미 페이로드이거나 키가 변경된 경우 아래 안전 복호화 폴백 사용
+    if (err && err.message === 'WEB_CRYPTO_UNAVAILABLE') {
+      throw err;
+    }
+    throw new Error('DECRYPT_FAILED');
   }
-
-  // 개발자가 아직 ENCRYPTED_PAYLOAD를 교체하지 않은 초기 데모 상태일 때
-  // 런타임에 동일 키로 암호화-복호화 검증을 거쳐 기본 축하 편지를 반환
-  const demoEncrypted = encryptLetter(FALLBACK_DEV_LETTER, totalPieces, pieceHashes);
-  const key = deriveCompletionKey(totalPieces, pieceHashes);
-  return window.CryptoJS.AES.decrypt(demoEncrypted, key).toString(window.CryptoJS.enc.Utf8);
 }

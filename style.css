@@ -495,11 +495,18 @@ kbd {
   background: #53443d;
 }
 
-#reopen-letter-btn {
+#reopen-letter-wrap {
   position: fixed;
-  bottom: 28px;
   right: 28px;
+  bottom: 28px;
   z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+#reopen-letter-btn {
   background: rgba(244, 235, 217, 0.92);
   color: #3a2f2a;
   border: 1px solid rgba(212, 175, 55, 0.65);
@@ -512,9 +519,99 @@ kbd {
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
+.reopen-letter-note {
+  margin: 0;
+  max-width: 220px;
+  text-align: right;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: rgba(244, 235, 217, 0.88);
+}
+
 #reopen-letter-btn:hover {
   background: #fff9ec;
   transform: translateY(-2px);
+}
+
+.letter-unlock-panel {
+  margin: 18px 0 22px;
+  padding: 20px 18px;
+  background: rgba(58, 47, 42, 0.05);
+  border: 1px solid rgba(58, 47, 42, 0.22);
+  border-radius: 6px;
+  text-align: center;
+}
+
+.letter-unlock-desc {
+  margin: 0 0 8px;
+  font-size: 0.96rem;
+  line-height: 1.7;
+  color: #3a2f2a;
+}
+
+.letter-unlock-note,
+.letter-session-note {
+  margin: 0 0 14px;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: rgba(58, 47, 42, 0.72);
+}
+
+.letter-session-note {
+  margin: 18px 0 0;
+}
+
+.letter-unlock-form {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+#letter-password-input {
+  flex: 1 1 200px;
+  max-width: 260px;
+  padding: 10px 12px;
+  border: 1px solid rgba(58, 47, 42, 0.35);
+  border-radius: 4px;
+  background: rgba(255, 252, 245, 0.9);
+  color: #2c2420;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+#letter-password-input:focus {
+  border-color: #9b6f1e;
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.28);
+}
+
+#letter-unlock-btn {
+  background: #3a2f2a;
+  color: #f4ebd9;
+  border: none;
+  padding: 10px 18px;
+  border-radius: 4px;
+  font-family: 'Noto Serif KR', serif;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+#letter-unlock-btn:hover:not(:disabled) {
+  background: #53443d;
+}
+
+#letter-unlock-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.letter-unlock-error {
+  margin: 10px 0 0;
+  font-size: 0.86rem;
+  color: #9e2a2b;
 }
 
 @keyframes fadeIn {

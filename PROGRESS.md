@@ -25,7 +25,7 @@
   - 마우스를 놓을 때(`pointerup`) 단발성 결합 판정 수행 (카메라 정면 방향 + 화면상 NDC 거리 `< 0.11` + 각도 오차 `< 0.45 rad`), 오답 시 둔탁한 효과음과 함께 인벤토리로 복귀.
 - **Stage 3 피날레 & 보안**:
   - 79개 모두 복원 시 금수선(Kintsugi) 금박 접합선 발광 + 3D 두루마리 상승 + 고서 두루마리 한지 편지 모달 오픈.
-  - 완성된 79개 조각의 해시 집합을 정렬(맞춘 순서 무관)해 결정론적 AES-256 키를 파생하고 암호화된 생일 편지를 복호화.
+  - 79개를 모두 맞춘 뒤 별도로 전달한 비밀번호로 AES-256-GCM 암호문을 연다. 비밀번호와 편지 원문은 저장소에 두지 않는다.
 
 ---
 
@@ -35,12 +35,12 @@
 | 파일 | 역할 및 구현 내용 | 검증 상태 |
 | :--- | :--- | :--- |
 | [prd.md](file:///c:/Users/USER/Desktop/jar/prd.md) | `/grill-me` 합의 사항 반영 기획서 (가사 제거, 3D 곡률/단면 퍼즐, AES-256 해시 키 구조 등) | 작성 완료 *(최신 Stage 1 오프닝 변경분 동기화 필요)* |
-| [index.html](file:///c:/Users/USER/Desktop/jar/index.html) | Three.js r128 + CryptoJS 4.1.1 CDN 로드, 캔버스 컨테이너, 손전등/섬광 오버레이, Stage 2 HUD 및 `#inventory-bar`, Stage 3 한지 두루마리 모달(매화·산수 SVG 포함). 기존 촛불 UI(`#opening-ui`, `#candle-btn`) 제거 완료 | 브라우저 확인 완료 (콘솔 에러 0, `#opening-ui` / `#candle-btn` 제거 확인) |
+| [index.html](file:///c:/Users/USER/Desktop/jar/index.html) | Three.js r128 CDN, 캔버스 컨테이너, 손전등/섬광 오버레이, Stage 2 HUD 및 `#inventory-bar`, Stage 3 한지 두루마리 모달(매화·산수 SVG, 비밀번호 입력). 기존 촛불 UI(`#opening-ui`, `#candle-btn`) 제거 완료 | 브라우저 확인 완료 (콘솔 에러 0, `#opening-ui` / `#candle-btn` 제거 확인) |
 | [style.css](file:///c:/Users/USER/Desktop/jar/style.css) | 암실 비네트, 커서 손전등(`--mouse-x`, `--mouse-y`), `body.stage-opening #canvas-container` 포인터 커서, 섬광 애니메이션, HUD/인벤토리 바, 두루마리 모달 및 `.ink-char` 먹물 페이드인 스타일 | 브라우저 확인 완료 |
 | [audio.js](file:///c:/Users/USER/Desktop/jar/audio.js) | Web Audio API 기반 `SoundEngine` (`playChargeUp`, `playExplosion`, `playCollect`, `playSnap`, `playReject`, `playKintsugi`) | 로드 및 호출 에러 없음 확인 |
 | [porcelain.js](file:///c:/Users/USER/Desktop/jar/porcelain.js) | 달항아리 프로파일(`V_HEIGHT = 4.4`, 두께 `JAR_WALL_THICKNESS = 0.11`), 스튜디오 절차적 envMap(`createPorcelainEnvMap`), 유광 백자/무광 파단면 멀티 머티리얼(`createPorcelainMaterials`), 두꺼운 `LatheGeometry` 본체, 나무 받침대, 반투명 실루엣 항아리, Sutherland-Hodgman 클리핑 + 결정론적 균열 세분화 기반의 매끄럽고 두꺼운 **79개 3D Voronoi 파편** 및 SVG 썸네일 생성 | 브라우저 확인 완료 (스크린샷 통해 두꺼운 3D 입체 파편·매끈한 파단면·받침대 주변 배치·수집 시 SVG 썸네일 렌더링 확인) |
-| [cryptoUtil.js](file:///c:/Users/USER/Desktop/jar/cryptoUtil.js) | `deriveCompletionKey`, `encryptLetter`, `decryptLetter` 구현 (`ENCRYPTED_PAYLOAD` 플레이스홀더 및 `FALLBACK_DEV_LETTER` 개발용 폴백 포함) | 모듈 작성 완료 *(Stage 3 브라우저 복호화 실테스트 전)* |
-| [main.js](file:///c:/Users/USER/Desktop/jar/main.js) | Stage 1 오프닝 회전·클릭 3단계 3.4초 연출·파편 폭발 물리(받침대 반경 `r >= 3.5` 외부 착지), Stage 2 `WASD` 이동·휠 줌·3D 손전등·더블클릭 수집·항아리 좌드래그 회전·인벤토리 드래그/회전(`Q`/`E`)/스냅 판정, Stage 3 금수선·두루마리·편지 모달, `window.generateEncryptedLetter` 헬퍼 | Stage 1 오프닝 → 3.4초 연출 → 폭발 전환, Stage 2 HUD(`0 / 79`), 파편 더블클릭 수집(`수집한 파편 (1)`) 브라우저 검증 완료 |
+| [cryptoUtil.js](file:///c:/Users/USER/Desktop/jar/cryptoUtil.js) | AES-256-GCM + PBKDF2-SHA256. 저장소에는 암호문만 두고, 비밀번호는 소스에 넣지 않음. 평문 폴백 없음 | 모듈 작성 완료 |
+| [main.js](file:///c:/Users/USER/Desktop/jar/main.js) | Stage 1 오프닝 회전·클릭 3단계 3.4초 연출·파편 폭발 물리(받침대 반경 `r >= 3.5` 외부 착지), Stage 2 `WASD` 이동·휠 줌·3D 손전등·더블클릭 수집·항아리 좌드래그 회전·인벤토리 드래그/회전(`Q`/`E`)/스냅 판정, Stage 3 금수선·두루마리·비밀번호 편지 모달 | Stage 1 오프닝 → 3.4초 연출 → 폭발 전환, Stage 2 HUD(`0 / 79`), 파편 더블클릭 수집(`수집한 파편 (1)`) 브라우저 검증 완료 |
 
 ### 브라우저에서 검증된 항목
 - `http://localhost:8080` (`npx --yes serve -l 8080`) 환경에서 로드 시 콘솔/페이지 에러 0건.
@@ -62,11 +62,11 @@
 ### 2) 문서 및 실제 생일 편지 데이터 반영
 - [ ] **`prd.md` 최신화**: 확정된 최신 Stage 1 오프닝(촛불 클릭 제거, 화면 클릭 기반 3단계 3.4초 연출) 및 실제 구현 스펙에 맞춰 `prd.md` 내용 동기화.
 - [ ] **실제 편지 암호화 및 삽입**:
-  - 브라우저 개발자 도구 콘솔에서 `generateEncryptedLetter("실제 생일 축하 편지 내용")` 실행
-  - 출력된 암호문을 `cryptoUtil.js`의 `ENCRYPTED_PAYLOAD`에 반영하고, 최종 배포 시 `FALLBACK_DEV_LETTER` 폴백 정책 정리.
+  - `node scripts/encrypt-letter.mjs --file 편지파일.txt --write` 로 암호문만 `cryptoUtil.js`에 기록
+  - 비밀번호는 게임 밖에서 전달하고, 편지 원문 파일은 커밋하지 않음
 
 ### 3) UX / 디테일 폴리싱 (선택 사항)
-- [ ] **편지 다시 열기 동선 보완**: 현재 `#letter-modal`의 `replay-btn`(다시 감상하기)을 누르면 모달이 닫혀 금수선 항아리를 감상할 수 있지만 다시 편지를 여는 버튼이 없으므로, Stage 3 감상 화면에 `편지 다시 읽기` 버튼 추가 검토.
+- [x] **편지 다시 열기**: 같은 방문에서는 `편지 다시 읽기`로 이어서 보고, 새로고침 후에는 비밀번호를 다시 입력한다.
 - [ ] **안내/조작감 개선**: Stage 2 시작 시 간단한 조작 힌트(더블클릭 수집 / `WASD` 이동 / 드래그 후 `Q`·`E` 회전) 가독성 및 모바일·트랙패드 대응 여부 확인.
 
 ### 4) 배포 준비

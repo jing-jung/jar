@@ -1,5 +1,5 @@
 import { soundEngine } from './audio.js';
-import { decryptLetter, encryptLetter } from './cryptoUtil.js';
+import { decryptLetter } from './cryptoUtil.js';
 import {
   buildPorcelainShards,
   createIntactMoonJar,
@@ -45,6 +45,7 @@ const state = {
   finaleTimer: 0,
   scrollMesh: null,
   letterOpened: false,
+  unlockedLetterText: null,
 };
 
 // ==================== DOM 요소 ====================
@@ -58,8 +59,15 @@ const inventorySlotsEl = document.getElementById('inventory-slots');
 const dragHud = document.getElementById('drag-hud');
 const dragAngleEl = document.getElementById('drag-angle');
 const letterModal = document.getElementById('letter-modal');
+const letterUnlockPanel = document.getElementById('letter-unlock-panel');
+const letterUnlockForm = document.getElementById('letter-unlock-form');
+const letterPasswordInput = document.getElementById('letter-password-input');
+const letterUnlockBtn = document.getElementById('letter-unlock-btn');
+const letterUnlockError = document.getElementById('letter-unlock-error');
 const letterBodyEl = document.getElementById('letter-body');
+const letterSessionNote = document.getElementById('letter-session-note');
 const replayBtn = document.getElementById('replay-btn');
+const reopenLetterWrap = document.getElementById('reopen-letter-wrap');
 const reopenLetterBtn = document.getElementById('reopen-letter-btn');
 
 // ==================== Three.js 씬 & 환경맵 초기화 ====================
@@ -212,14 +220,6 @@ let silhouetteJar = null;
 
 state.shards = buildPorcelainShards();
 progressTotalEl.textContent = String(state.shards.length);
-
-window.generateEncryptedLetter = (plainText) => {
-  const hashes = state.shards.map((s) => s.hash);
-  const cipher = encryptLetter(plainText, state.shards.length, hashes);
-  console.log('=== cryptoUtil.js의 ENCRYPTED_PAYLOAD에 아래 문자열을 붙여넣으세요 ===');
-  console.log(cipher);
-  return cipher;
-};
 
 // 유약(0) + 거친 태토 파단면(1) 멀티 머티리얼
 const normalMaterials = createPorcelainMaterials(envMap, false);
@@ -787,13 +787,7 @@ function triggerFinale() {
   state.scrollMesh = scrollMesh;
 }
 
-function openLetterModal() {
-  if (state.letterOpened) return;
-  state.letterOpened = true;
-
-  const hashes = state.shards.map((s) => s.hash);
-  const plainText = decryptLetter(state.placedIds.size, state.shards.length, hashes);
-
+function renderUnlockedLetter(plainText) {
   letterBodyEl.innerHTML = '';
   const chars = Array.from(plainText || '');
   chars.forEach((ch, idx) => {
@@ -807,17 +801,91 @@ function openLetterModal() {
       letterBodyEl.appendChild(span);
     }
   });
+}
+
+function letterErrorMessage(code) {
+  if (code === 'PUZZLE_INCOMPLETE') {
+    return '모든 파편을 복원한 뒤에 봉인을 풀 수 있습니다.';
+  }
+  if (code === 'PAYLOAD_NOT_CONFIGURED') {
+    return '편지 암호문이 아직 설정되지 않았습니다.';
+  }
+  if (code === 'WEB_CRYPTO_UNAVAILABLE') {
+    return '이 브라우저에서는 편지를 열 수 없습니다.';
+  }
+  return '비밀번호가 올바르지 않거나 편지 데이터가 손상되었습니다.';
+}
+
+function showUnlockedLetter() {
+  letterUnlockPanel.classList.add('hidden');
+  letterBodyEl.classList.remove('hidden');
+  letterSessionNote.classList.remove('hidden');
+}
+
+function showLockedLetter() {
+  letterUnlockPanel.classList.remove('hidden');
+  letterBodyEl.classList.add('hidden');
+  letterSessionNote.classList.add('hidden');
+  letterUnlockError.classList.add('hidden');
+  letterUnlockError.textContent = '';
+  letterPasswordInput.value = '';
+}
+
+function openLetterModal() {
+  if (state.letterOpened) return;
+  state.letterOpened = true;
+
+  if (state.unlockedLetterText) showUnlockedLetter();
+  else showLockedLetter();
 
   letterModal.classList.remove('hidden');
+  if (!state.unlockedLetterText) {
+    setTimeout(() => letterPasswordInput.focus(), 120);
+  }
 }
+
+letterUnlockForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const password = letterPasswordInput.value;
+
+  if (!password) {
+    letterUnlockError.textContent = '비밀번호를 입력해 주세요.';
+    letterUnlockError.classList.remove('hidden');
+    letterPasswordInput.focus();
+    return;
+  }
+
+  letterUnlockBtn.disabled = true;
+  letterUnlockBtn.textContent = '확인 중...';
+  letterUnlockError.classList.add('hidden');
+
+  try {
+    const plainText = await decryptLetter(
+      state.placedIds.size,
+      state.shards.length,
+      password
+    );
+    state.unlockedLetterText = plainText;
+    letterPasswordInput.value = '';
+    renderUnlockedLetter(plainText);
+    showUnlockedLetter();
+  } catch (err) {
+    letterUnlockError.textContent = letterErrorMessage(err && err.message);
+    letterUnlockError.classList.remove('hidden');
+    letterPasswordInput.select();
+  } finally {
+    letterUnlockBtn.disabled = false;
+    letterUnlockBtn.textContent = '봉인 해제';
+  }
+});
 
 replayBtn.addEventListener('click', () => {
   letterModal.classList.add('hidden');
-  reopenLetterBtn.classList.remove('hidden');
+  reopenLetterWrap.classList.remove('hidden');
 });
 
 reopenLetterBtn.addEventListener('click', () => {
-  reopenLetterBtn.classList.add('hidden');
+  reopenLetterWrap.classList.add('hidden');
   letterModal.classList.remove('hidden');
 });
 
