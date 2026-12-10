@@ -76,26 +76,35 @@ const camera = new THREE.PerspectiveCamera(
   140
 );
 
-function applyCameraTransform(instant = false) {
-  const targetLook = new THREE.Vector3(state.panX, state.lookY, state.panZ);
-  const desiredPos = new THREE.Vector3(
-    state.panX,
-    state.zoomDist * state.camYRatio,
-    state.panZ + state.zoomDist * state.camZRatio
-  );
+let renderPanX = 0;
+let renderPanZ = 0;
+let renderZoom = 10.6;
 
+function applyCameraTransform(instant = false, dt = 0.016) {
   if (instant) {
-    camera.position.copy(desiredPos);
+    renderPanX = state.panX;
+    renderPanZ = state.panZ;
+    renderZoom = state.zoomDist;
   } else {
-    camera.position.lerp(desiredPos, 0.1);
+    // WASD는 유령처럼 흔들림 없이 수평 직선 이동 (카메라 위치와 시점 동시 이동)
+    const smooth = 1 - Math.exp(-16 * dt);
+    renderPanX += (state.panX - renderPanX) * smooth;
+    renderPanZ += (state.panZ - renderPanZ) * smooth;
+    renderZoom += (state.zoomDist - renderZoom) * (1 - Math.exp(-10 * dt));
   }
-  camera.lookAt(targetLook.x, targetLook.y, targetLook.z);
+
+  camera.position.set(
+    renderPanX,
+    renderZoom * state.camYRatio,
+    renderPanZ + renderZoom * state.camZRatio
+  );
+  camera.lookAt(renderPanX, state.lookY, renderPanZ);
 }
 applyCameraTransform(true);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -110,8 +119,8 @@ scene.add(ambientLight);
 const centerSpot = new THREE.SpotLight(0xfff5e4, 2.5, 36, Math.PI / 4.5, 0.65, 1.15);
 centerSpot.position.set(2.8, 8.5, 5.2);
 centerSpot.castShadow = true;
-centerSpot.shadow.mapSize.width = 2048;
-centerSpot.shadow.mapSize.height = 2048;
+centerSpot.shadow.mapSize.width = 1024;
+centerSpot.shadow.mapSize.height = 1024;
 centerSpot.shadow.bias = -0.0005;
 scene.add(centerSpot);
 scene.add(centerSpot.target);
@@ -458,21 +467,18 @@ function updateDragMeshTransform(clientX, clientY) {
 
   const deg = Math.round((((state.dragAngle * 180) / Math.PI) % 360 + 360) % 360);
   dragAngleEl.textContent = `${deg}°`;
+
+  // 스냅 가능 영역에 들어오면 은은한 금빛 발광으로 피드백 제공
+  const isFit = evaluateShardFit(shard, state.dragMesh);
+  state.dragMesh.material.forEach((m) => {
+    if (m.emissive) {
+      m.emissive.setHex(isFit ? 0xd4af37 : 0x000000);
+      m.emissiveIntensity = isFit ? 0.55 : 0;
+    }
+  });
 }
 
-function normalizeAngleRad(rad) {
-  let a = rad % (Math.PI * 2);
-  if (a > Math.PI) a -= Math.PI * 2;
-  if (a < -Math.PI) a += Math.PI * 2;
-  return a;
-}
-
-function dropDraggedShard() {
-  if (state.draggingShardId === null || !state.dragMesh) return;
-
-  const shardId = state.draggingShardId;
-  const shard = state.shards[shardId];
-
+function evaluateShardFit(shard, dragMesh) {
   jarGroup.updateMatrixWorld(true);
   const targetWorldPos = shard.centerLocal.clone().applyMatrix4(jarGroup.matrixWorld);
   const worldNormal = shard.normalLocal
@@ -480,17 +486,26 @@ function dropDraggedShard() {
     .applyQuaternion(jarGroup.quaternion)
     .normalize();
 
-  // 카메라를 향하고 있는지 판정
   const toCamera = new THREE.Vector3().subVectors(camera.position, targetWorldPos).normalize();
-  const isFacingFront = worldNormal.dot(toCamera) > 0.08;
+  const isFacingFront = worldNormal.dot(toCamera) > 0.05;
 
-  // 3D -> 화면 NDC 거리 판정 (원근 시점에서도 정확한 위치 판정)
   const targetNDC = targetWorldPos.clone().project(camera);
   const distNDC = Math.hypot(targetNDC.x - state.mouseNDC.x, targetNDC.y - state.mouseNDC.y);
-  const isPositionMatch = distNDC < 0.11;
+  const isPositionMatch = distNDC < 0.16;
 
-  const angleDiff = Math.abs(normalizeAngleRad(state.dragAngle));
-  const isAngleMatch = angleDiff < 0.45; // 약 ±25도
+  // 드래그 중인 3D 파편의 실제 월드 회전과 항아리 상의 목표 회전 비교
+  const angleDiff = dragMesh.quaternion.angleTo(jarGroup.quaternion);
+  const isAngleMatch = angleDiff < 0.72; // 약 ±41도
+
+  return isFacingFront && isPositionMatch && isAngleMatch;
+}
+
+function dropDraggedShard() {
+  if (state.draggingShardId === null || !state.dragMesh) return;
+
+  const shardId = state.draggingShardId;
+  const shard = state.shards[shardId];
+  const isFit = evaluateShardFit(shard, state.dragMesh);
 
   scene.remove(state.dragMesh);
   state.dragMesh.material.forEach((m) => m.dispose());
@@ -498,7 +513,7 @@ function dropDraggedShard() {
   state.draggingShardId = null;
   dragHud.classList.add('hidden');
 
-  if (isFacingFront && isPositionMatch && isAngleMatch) {
+  if (isFit) {
     snapShardToJar(shard);
   } else {
     soundEngine.playReject();
@@ -546,6 +561,7 @@ window.addEventListener('pointermove', (e) => {
   updateMouseNDC(e.clientX, e.clientY);
 
   if (state.draggingShardId !== null) {
+    state.lastPointer = { x: e.clientX, y: e.clientY };
     updateDragMeshTransform(e.clientX, e.clientY);
     return;
   }
@@ -780,7 +796,7 @@ function animate() {
     state.panX = Math.max(-17.5, Math.min(17.5, state.panX));
     state.panZ = Math.max(-14.5, Math.min(14.5, state.panZ));
 
-    applyCameraTransform(false);
+    applyCameraTransform(false, dt);
   }
 
   // Stage 3: 킨츠기 금박 발광 & 두루마리 상승
@@ -789,7 +805,7 @@ function animate() {
     state.panX += (0 - state.panX) * 0.08;
     state.panZ += (0 - state.panZ) * 0.08;
     state.zoomDist += (9.6 - state.zoomDist) * 0.08;
-    applyCameraTransform(false);
+    applyCameraTransform(false, dt);
 
     jarGroup.rotation.x += (0 - jarGroup.rotation.x) * 0.06;
     jarGroup.rotation.y += dt * 0.45;
