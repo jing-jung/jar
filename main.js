@@ -23,6 +23,7 @@ const state = {
   camYRatio: 0.24,
   camZRatio: 0.97,
   lookY: -0.15,
+  camLiftY: 0,
   keys: new Set(),
   mouseNDC: new THREE.Vector2(0, 0),
   isRotatingJar: false,
@@ -95,10 +96,10 @@ function applyCameraTransform(instant = false, dt = 0.016) {
 
   camera.position.set(
     renderPanX,
-    renderZoom * state.camYRatio,
+    renderZoom * state.camYRatio + state.camLiftY,
     renderPanZ + renderZoom * state.camZRatio
   );
-  camera.lookAt(renderPanX, state.lookY, renderPanZ);
+  camera.lookAt(renderPanX, state.lookY + state.camLiftY, renderPanZ);
 }
 applyCameraTransform(true);
 
@@ -234,32 +235,63 @@ const kintsugiMaterial = new THREE.LineBasicMaterial({
 const physicsShards = [];
 let chargeParticles = null;
 let chargeParticleVelocities = null;
+let chargeHalo = null;
+
+function createGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 6, 128, 128, 128);
+  g.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  g.addColorStop(0.25, 'rgba(245, 250, 255, 0.72)');
+  g.addColorStop(0.55, 'rgba(215, 232, 255, 0.25)');
+  g.addColorStop(1.0, 'rgba(180, 210, 255, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+
+function spawnChargeHalo() {
+  if (chargeHalo) return;
+  const mat = new THREE.SpriteMaterial({
+    map: createGlowTexture(),
+    color: 0xf4f8ff,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  chargeHalo = new THREE.Sprite(mat);
+  chargeHalo.scale.set(3.2, 3.2, 1);
+  scene.add(chargeHalo);
+}
 
 function spawnChargeParticles() {
   if (chargeParticles) return;
-  const count = 90;
+  const count = 140;
   const positions = new Float32Array(count * 3);
   const velocities = new Float32Array(count * 3);
 
   for (let i = 0; i < count; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
-    const r = 0.35 + Math.random() * 0.45;
+    const r = 0.3 + Math.random() * 0.55;
     positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     positions[i * 3 + 1] = r * Math.cos(phi);
     positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
-    const speed = 0.7 + Math.random() * 1.4;
+    const speed = 0.65 + Math.random() * 1.5;
     velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
-    velocities[i * 3 + 1] = (Math.cos(phi) * 0.6 + 0.35) * speed;
+    velocities[i * 3 + 1] = (Math.cos(phi) * 0.55 + 0.45) * speed;
     velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.PointsMaterial({
-    color: 0xfff8e6,
-    size: 0.085,
+    color: 0xf6f9ff,
+    size: 0.11,
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
@@ -271,12 +303,19 @@ function spawnChargeParticles() {
 }
 
 function disposeChargeParticles() {
-  if (!chargeParticles) return;
-  scene.remove(chargeParticles);
-  chargeParticles.geometry.dispose();
-  chargeParticles.material.dispose();
-  chargeParticles = null;
-  chargeParticleVelocities = null;
+  if (chargeParticles) {
+    scene.remove(chargeParticles);
+    chargeParticles.geometry.dispose();
+    chargeParticles.material.dispose();
+    chargeParticles = null;
+    chargeParticleVelocities = null;
+  }
+  if (chargeHalo) {
+    scene.remove(chargeHalo);
+    chargeHalo.material.map.dispose();
+    chargeHalo.material.dispose();
+    chargeHalo = null;
+  }
 }
 
 container.addEventListener('click', () => {
@@ -316,6 +355,7 @@ function triggerExplosion() {
   state.camYRatio = 0.52;
   state.camZRatio = 0.88;
   state.lookY = -0.35;
+  state.camLiftY = 0;
 
   silhouetteJar = createSilhouetteMoonJar();
   jarGroup.add(silhouetteJar);
@@ -793,32 +833,40 @@ function animate() {
     jarGroup.rotation.y += dt * 0.45;
   }
 
-  // Stage 1-B: 카메라 고정 -> 축소·빛 응축 -> 공중 부양·가속 회전·빛 입자·진동 -> 0.2초 정적 -> 폭발
+  // Stage 1-B: 축소·빛 응축 -> 항아리와 카메라 동반 상승·가속 회전·신비로운 후광/입자·진동 -> 0.2초 정적 -> 폭발
   if (state.stage === 'charging') {
     state.chargeTimer += dt;
     const t = state.chargeTimer;
+    if (!chargeHalo) spawnChargeHalo();
 
     if (t < 1.1) {
-      // Phase 1 (0 ~ 1.1s): 카메라 고정, 서서히 작아지며 내부 백색 빛 응축 & 주변 조명 밝아짐
+      // Phase 1 (0 ~ 1.1s): 카메라 고정, 서서히 작아지며 내부 백색 빛 응축 & 신비로운 후광 발현
       const p1 = t / 1.1;
       const easeInOut = p1 < 0.5 ? 2 * p1 * p1 : 1 - Math.pow(-2 * p1 + 2, 2) / 2;
       jarGroup.scale.setScalar(1.0 - 0.38 * easeInOut);
       jarGroup.rotation.y += dt * (0.45 + 0.45 * p1);
 
       if (intactJar) {
-        intactJar.material.emissiveIntensity = 0.02 + 1.38 * easeInOut;
+        intactJar.material.emissiveIntensity = 0.02 + 1.98 * easeInOut;
       }
-      chargeLight.intensity = 3.2 * easeInOut;
-      ambientLight.intensity = 0.22 + 0.43 * easeInOut;
-      centerSpot.intensity = 2.5 + 1.3 * easeInOut;
+      chargeLight.intensity = 4.5 * easeInOut;
+      ambientLight.intensity = 0.22 + 0.48 * easeInOut;
+      centerSpot.intensity = 2.5 + 1.5 * easeInOut;
+
+      if (chargeHalo) {
+        chargeHalo.position.set(0, 0.1, 0);
+        chargeHalo.material.opacity = 0.48 * easeInOut;
+        const s = 3.0 + 1.2 * easeInOut;
+        chargeHalo.scale.set(s, s, 1);
+      }
     } else if (t < 3.0) {
-      // Phase 2 (1.1 ~ 3.0s): 작아진 채 위로 상승, 회전 가속, 빛 입자 확산, 직전 진동
+      // Phase 2 (1.1 ~ 3.0s): 작아진 채 위로 상승(카메라도 동반 상승), 회전 가속, 빛 입자·강렬한 후광, 직전 진동
       const p2 = (t - 1.1) / 1.9;
       const easeOut = 1 - Math.pow(1 - p2, 2.0);
-      const liftY = 1.65 * easeOut;
+      const liftY = 1.85 * easeOut;
 
       jarGroup.scale.setScalar(0.62);
-      jarGroup.rotation.y += dt * (0.9 + 8.6 * p2 * p2);
+      jarGroup.rotation.y += dt * (0.9 + 9.2 * p2 * p2);
 
       const shake = p2 > 0.65 ? 0.032 * ((p2 - 0.65) / 0.35) : 0;
       jarGroup.position.set(
@@ -827,18 +875,29 @@ function animate() {
         (Math.random() - 0.5) * shake
       );
 
+      // 항아리가 올라갈 때 카메라도 함께 상승
+      state.camLiftY = liftY * 0.92;
+      applyCameraTransform(true);
+
       if (intactJar) {
-        intactJar.material.emissiveIntensity = 1.4 + 1.8 * p2;
+        intactJar.material.emissiveIntensity = 2.0 + 3.8 * p2;
       }
-      chargeLight.intensity = 3.2 + 4.8 * p2;
+      chargeLight.intensity = 4.5 + 9.5 * p2;
       chargeLight.position.y = 0.2 + liftY;
-      ambientLight.intensity = 0.65 + 0.35 * p2;
-      centerSpot.intensity = 3.8 + 0.8 * p2;
+      ambientLight.intensity = 0.7 + 0.65 * p2;
+      centerSpot.intensity = 4.0 + 1.4 * p2;
+
+      if (chargeHalo) {
+        chargeHalo.position.set(0, liftY + 0.1, 0);
+        chargeHalo.material.opacity = 0.48 + 0.48 * p2;
+        const s = 4.2 + 3.8 * p2;
+        chargeHalo.scale.set(s, s, 1);
+      }
 
       if (!chargeParticles) spawnChargeParticles();
       if (chargeParticles && chargeParticleVelocities) {
         chargeParticles.position.set(0, liftY, 0);
-        chargeParticles.material.opacity = Math.min(0.9, p2 * 1.4);
+        chargeParticles.material.opacity = Math.min(0.95, p2 * 1.5);
         const posAttr = chargeParticles.geometry.attributes.position;
         for (let i = 0; i < posAttr.count; i++) {
           posAttr.array[i * 3] += chargeParticleVelocities[i * 3] * dt;
@@ -848,14 +907,22 @@ function animate() {
         posAttr.needsUpdate = true;
       }
     } else if (t < 3.2) {
-      // Phase 3 (3.0 ~ 3.2s): 폭발 직전 0.2초의 짧은 정적 (회전·진동 멈춤)
+      // Phase 3 (3.0 ~ 3.2s): 폭발 직전 0.2초의 짧은 정적 (최대 발광 유지)
       jarGroup.scale.setScalar(0.62);
-      jarGroup.position.set(0, 1.65, 0);
+      jarGroup.position.set(0, 1.85, 0);
+      state.camLiftY = 1.85 * 0.92;
+      applyCameraTransform(true);
+
       if (intactJar) {
-        intactJar.material.emissiveIntensity = 3.2;
+        intactJar.material.emissiveIntensity = 5.8;
       }
-      chargeLight.intensity = 8.0;
-      chargeLight.position.y = 1.85;
+      chargeLight.intensity = 14.0;
+      chargeLight.position.y = 2.05;
+      if (chargeHalo) {
+        chargeHalo.position.set(0, 1.95, 0);
+        chargeHalo.material.opacity = 0.98;
+        chargeHalo.scale.set(8.2, 8.2, 1);
+      }
     } else {
       triggerExplosion();
     }
