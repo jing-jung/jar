@@ -1,14 +1,18 @@
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>The Broken Porcelain — 깨진 달항아리 복원</title>
+  <title>생일축하한다 은진아 우리가 대학들어간 연도를 기억하니?</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600;700&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <!-- Three.js 캔버스 컨테이너 -->
   <div id="canvas-container"></div>
@@ -58,31 +62,42 @@
     <div class="letter-scroll">
       <!-- 우측 상단 수묵 매화 장식 SVG -->
       <svg class="decor-plum" viewBox="0 0 260 220" aria-hidden="true">
-        <path d="M250,15 C200,45 170,55 120,95 C85,122 50,135 20,170" fill="none" stroke="#3a2f2a" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
-        <path d="M165,62 C155,35 135,20 115,12" fill="none" stroke="#3a2f2a" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
-        <path d="M108,104 C95,82 70,76 48,80" fill="none" stroke="#3a2f2a" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+        <path d="M250,15 C200,45 170,55 120,95 C85,122 50,135 20,170" fill="none" stroke="#3a2f2a" stroke-width="4"
+          stroke-linecap="round" opacity="0.75" />
+        <path d="M165,62 C155,35 135,20 115,12" fill="none" stroke="#3a2f2a" stroke-width="2.5" stroke-linecap="round"
+          opacity="0.65" />
+        <path d="M108,104 C95,82 70,76 48,80" fill="none" stroke="#3a2f2a" stroke-width="2" stroke-linecap="round"
+          opacity="0.6" />
         <g fill="#a94442" opacity="0.78">
-          <circle cx="115" cy="14" r="6"/><circle cx="123" cy="18" r="5"/><circle cx="109" cy="21" r="5"/>
-          <circle cx="48" cy="80" r="6"/><circle cx="55" cy="74" r="5"/><circle cx="43" cy="73" r="5"/>
-          <circle cx="22" cy="168" r="5.5"/><circle cx="29" cy="163" r="4.5"/><circle cx="16" cy="161" r="4.5"/>
-          <circle cx="145" cy="75" r="5"/><circle cx="152" cy="81" r="4.5"/>
+          <circle cx="115" cy="14" r="6" />
+          <circle cx="123" cy="18" r="5" />
+          <circle cx="109" cy="21" r="5" />
+          <circle cx="48" cy="80" r="6" />
+          <circle cx="55" cy="74" r="5" />
+          <circle cx="43" cy="73" r="5" />
+          <circle cx="22" cy="168" r="5.5" />
+          <circle cx="29" cy="163" r="4.5" />
+          <circle cx="16" cy="161" r="4.5" />
+          <circle cx="145" cy="75" r="5" />
+          <circle cx="152" cy="81" r="4.5" />
         </g>
         <g fill="#5c2c2a" opacity="0.8">
-          <circle cx="116" cy="18" r="2"/>
-          <circle cx="49" cy="76" r="2"/>
-          <circle cx="22" cy="164" r="2"/>
+          <circle cx="116" cy="18" r="2" />
+          <circle cx="49" cy="76" r="2" />
+          <circle cx="22" cy="164" r="2" />
         </g>
       </svg>
 
       <!-- 좌측 하단 안개 낀 산등성이 & 초가집 실루엣 SVG -->
       <svg class="decor-mountain" viewBox="0 0 360 180" aria-hidden="true">
-        <path d="M0,180 L0,115 Q55,65 120,105 Q175,135 245,85 Q300,50 360,110 L360,180 Z" fill="#4a4742" opacity="0.22"/>
-        <path d="M0,180 L0,135 Q70,95 145,130 Q210,155 295,120 L360,145 L360,180 Z" fill="#3a3733" opacity="0.32"/>
+        <path d="M0,180 L0,115 Q55,65 120,105 Q175,135 245,85 Q300,50 360,110 L360,180 Z" fill="#4a4742"
+          opacity="0.22" />
+        <path d="M0,180 L0,135 Q70,95 145,130 Q210,155 295,120 L360,145 L360,180 Z" fill="#3a3733" opacity="0.32" />
         <!-- 작은 초가집 실루엣 -->
         <g transform="translate(68, 118)" fill="#2c2926" opacity="0.68">
-          <path d="M0,14 L18,0 L36,14 Z"/>
-          <rect x="6" y="14" width="24" height="14"/>
-          <rect x="14" y="18" width="7" height="10" fill="#e6dcc8"/>
+          <path d="M0,14 L18,0 L36,14 Z" />
+          <rect x="6" y="14" width="24" height="14" />
+          <rect x="14" y="18" width="7" height="10" fill="#e6dcc8" />
         </g>
       </svg>
 
@@ -94,23 +109,16 @@
           <p class="letter-unlock-desc">79개의 조각이 하나로 이어졌습니다.<br />봉인을 풀 비밀번호를 입력해 주세요.</p>
           <p class="letter-unlock-note">비밀번호는 이 페이지에 저장되지 않습니다. 새로고침하면 다시 입력해야 합니다.</p>
           <form id="letter-unlock-form" class="letter-unlock-form" autocomplete="off">
-            <input
-              id="letter-password-input"
-              type="password"
-              placeholder="비밀번호 입력"
-              aria-label="편지 복호화 비밀번호"
-              autocomplete="off"
-              autocapitalize="off"
-              autocorrect="off"
-              spellcheck="false"
-            />
+            <input id="letter-password-input" type="password" placeholder="비밀번호 입력" aria-label="편지 복호화 비밀번호"
+              autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
             <button id="letter-unlock-btn" type="submit">봉인 해제</button>
           </form>
           <p id="letter-unlock-error" class="letter-unlock-error hidden" role="alert"></p>
         </div>
 
         <div id="letter-body" class="letter-body hidden"></div>
-        <p id="letter-session-note" class="letter-session-note hidden">같은 방문 중에는 편지를 다시 열 수 있습니다. 페이지를 새로고침하면 비밀번호를 다시 입력해야 합니다.</p>
+        <p id="letter-session-note" class="letter-session-note hidden">같은 방문 중에는 편지를 다시 열 수 있습니다. 페이지를 새로고침하면 비밀번호를 다시
+          입력해야 합니다.</p>
         <div class="letter-footer">
           <button id="replay-btn" type="button">다시 감상하기</button>
         </div>
@@ -128,4 +136,5 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script type="module" src="main.js"></script>
 </body>
+
 </html>
