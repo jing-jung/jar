@@ -324,7 +324,7 @@ container.addEventListener('click', () => {
   state.chargeTimer = 0;
   document.body.classList.remove('stage-opening');
 
-  soundEngine.playChargeUp(3.2);
+  soundEngine.playChargeUp(3.0);
 });
 
 function triggerExplosion() {
@@ -681,6 +681,10 @@ function snapShardToJar(shard) {
 
 // ==================== 포인터 & 키보드 입력 ====================
 window.addEventListener('pointerdown', (e) => {
+  if (state.stage === 'opening') {
+    soundEngine.warmup();
+    return;
+  }
   if (state.stage !== 'puzzle') return;
   if (e.target.closest('#inventory-bar')) return;
   if (state.draggingShardId !== null) return;
@@ -692,6 +696,9 @@ window.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  if (state.stage === 'opening') {
+    soundEngine.warmup();
+  }
   updateMouseNDC(e.clientX, e.clientY);
 
   if (state.draggingShardId !== null) {
