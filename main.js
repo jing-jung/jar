@@ -88,26 +88,38 @@ const camera = new THREE.PerspectiveCamera(
 let renderPanX = 0;
 let renderPanZ = 0;
 let renderZoom = 10.6;
+let renderCamYRatio = state.camYRatio;
+let renderCamZRatio = state.camZRatio;
+let renderLookY = state.lookY;
+let renderCamLiftY = state.camLiftY;
 
 function applyCameraTransform(instant = false, dt = 0.016) {
   if (instant) {
     renderPanX = state.panX;
     renderPanZ = state.panZ;
     renderZoom = state.zoomDist;
+    renderCamYRatio = state.camYRatio;
+    renderCamZRatio = state.camZRatio;
+    renderLookY = state.lookY;
+    renderCamLiftY = state.camLiftY;
   } else {
-    // WASD는 유령처럼 흔들림 없이 수평 직선 이동 (카메라 위치와 시점 동시 이동)
     const smooth = 1 - Math.exp(-16 * dt);
+    const camSmooth = 1 - Math.exp(-8 * dt);
     renderPanX += (state.panX - renderPanX) * smooth;
     renderPanZ += (state.panZ - renderPanZ) * smooth;
     renderZoom += (state.zoomDist - renderZoom) * (1 - Math.exp(-10 * dt));
+    renderCamYRatio += (state.camYRatio - renderCamYRatio) * camSmooth;
+    renderCamZRatio += (state.camZRatio - renderCamZRatio) * camSmooth;
+    renderLookY += (state.lookY - renderLookY) * camSmooth;
+    renderCamLiftY += (state.camLiftY - renderCamLiftY) * camSmooth;
   }
 
   camera.position.set(
     renderPanX,
-    renderZoom * state.camYRatio + state.camLiftY,
-    renderPanZ + renderZoom * state.camZRatio
+    renderZoom * renderCamYRatio + renderCamLiftY,
+    renderPanZ + renderZoom * renderCamZRatio
   );
-  camera.lookAt(renderPanX, state.lookY + state.camLiftY, renderPanZ);
+  camera.lookAt(renderPanX, renderLookY + renderCamLiftY, renderPanZ);
 }
 applyCameraTransform(true);
 
@@ -140,7 +152,7 @@ rimLight.position.set(-6, 3.5, -5);
 scene.add(rimLight);
 
 // 충전 발광용 내부 라이트 (폭발 직전 하얗게 빛남)
-const chargeLight = new THREE.PointLight(0xffffff, 0, 18, 1.4);
+const chargeLight = new THREE.PointLight(0xffffff, 0, 11, 1.8);
 chargeLight.position.set(0, 0.2, 0);
 scene.add(chargeLight);
 
@@ -327,6 +339,8 @@ container.addEventListener('click', () => {
   soundEngine.playChargeUp(3.0);
 });
 
+let silhouetteTargetOpacity = 0.25;
+
 function triggerExplosion() {
   state.stage = 'exploding';
   flashOverlay.classList.add('active');
@@ -336,12 +350,10 @@ function triggerExplosion() {
   centerSpot.intensity = 2.5;
   disposeChargeParticles();
 
-  // 폭발 직전의 상승·축소된 항아리 월드 행렬 기준으로 파편 출발 위치 계산
   jarGroup.updateMatrixWorld(true);
   const burstMatrix = jarGroup.matrixWorld.clone();
   const burstQuat = jarGroup.quaternion.clone();
 
-  // 온전한 항아리 제거 -> 원점 좌대 위에 반투명 실루엣 항아리 배치
   jarGroup.remove(intactJar);
   intactJar.geometry.dispose();
   intactJar.material.dispose();
@@ -350,17 +362,17 @@ function triggerExplosion() {
   jarGroup.scale.setScalar(1.0);
   jarGroup.rotation.set(0, jarGroup.rotation.y, 0);
 
-  // Stage 2 작업대 부감 시점으로 부드럽게 전환 목표 설정
-  state.zoomDist = 11.0;
+  // Stage 2 작업대 부감 시점으로 부드럽게 전환 (applyCameraTransform에서 보간)
+  state.zoomDist = 11.4;
   state.camYRatio = 0.52;
   state.camZRatio = 0.88;
   state.lookY = -0.35;
   state.camLiftY = 0;
 
-  silhouetteJar = createSilhouetteMoonJar();
-  jarGroup.add(silhouetteJar);
+  // 파편 균일 분산을 위해 각도 셔플
+  const total = state.shards.length;
+  const sectorStep = (Math.PI * 2) / total;
 
-  // 79개 두꺼운 3D 파편 생성 및 물리 비산 발사
   state.shards.forEach((shard, idx) => {
     const mats = shard.isHint ? hintMaterials : normalMaterials;
     const mesh = new THREE.Mesh(shard.geometry, mats);
@@ -368,44 +380,52 @@ function triggerExplosion() {
     mesh.receiveShadow = true;
     mesh.userData = { shardId: shard.id };
 
-    // 폭발 시점 항아리 위 실제 위치에서 출발
-    const startPos = shard.centerLocal.clone().applyMatrix4(burstMatrix);
+    const worldNormal = shard.normalLocal.clone().applyQuaternion(burstQuat).normalize();
+
+    // 첫 프레임부터 뭉치지 않도록 법선 방향으로 살짝 벌려서 출발
+    const startPos = shard.centerLocal
+      .clone()
+      .applyMatrix4(burstMatrix)
+      .addScaledVector(worldNormal, 0.14 + Math.random() * 0.12);
     mesh.position.copy(startPos);
     mesh.quaternion.copy(burstQuat);
 
-    // 40% 중심부, 45% 중거리, 15% 외곽 테이블 구석
-    const ratio = idx / state.shards.length;
+    // 3단 링(근/중/외곽) + 섹터 기반 배치로 정돈된 산개
+    const ratio = idx / total;
     let minR, maxR;
     if (ratio < 0.4) {
-      minR = 3.5;
-      maxR = 6.6;
+      minR = 3.8;
+      maxR = 6.4;
     } else if (ratio < 0.85) {
-      minR = 6.7;
-      maxR = 12.0;
+      minR = 6.5;
+      maxR = 11.2;
     } else {
-      minR = 12.1;
-      maxR = 16.0;
+      minR = 11.3;
+      maxR = 14.8;
     }
 
-    const angle = Math.atan2(shard.normalLocal.z, shard.normalLocal.x) + (Math.random() - 0.5) * 0.8;
+    const baseAngle = Math.atan2(worldNormal.z, worldNormal.x);
+    const jitter = (Math.random() - 0.5) * 0.45 + (idx % 3 - 1) * sectorStep * 2.2;
+    const angle = baseAngle + jitter;
     const targetDist = minR + Math.random() * (maxR - minR);
-    const targetX = Math.max(-16.5, Math.min(16.5, Math.cos(angle) * targetDist));
-    const targetZ = Math.max(-13.5, Math.min(13.5, Math.sin(angle) * targetDist * 0.85));
+    const targetX = Math.max(-16.0, Math.min(16.0, Math.cos(angle) * targetDist));
+    const targetZ = Math.max(-13.0, Math.min(13.0, Math.sin(angle) * targetDist * 0.85));
 
-    // 포물선 비행 시간 정확히 계산 -> 중앙 좌대 주변(r < 3.5)에 겹치지 않고 목표 위치에 안착
-    const vy = 4.8 + Math.random() * 4.2;
+    // 위쪽 파편은 살짝 뜨고, 옆/아래 파편은 수평으로 산산조각 나도록 속도 차별화
+    const vy = shard.normalLocal.y > 0.25
+      ? 1.8 + Math.random() * 2.4
+      : -0.3 + Math.random() * 2.2;
     const dropDist = Math.max(0.1, startPos.y - (TABLE_Y + 0.16));
-    const flightTime = (vy + Math.sqrt(vy * vy + 44 * dropDist)) / 22;
+    const flightTime = (vy + Math.sqrt(Math.max(0.01, vy * vy + 44 * dropDist))) / 22;
     const vx = (targetX - startPos.x) / flightTime;
     const vz = (targetZ - startPos.z) / flightTime;
 
-    // 바닥 안착 시 3D 약간의 기울기 포함 회전값
     const yawQuat = new THREE.Quaternion().setFromAxisAngle(
       new THREE.Vector3(0, 1, 0),
       shard.initialAngle
     );
     const tiltQuat = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler((Math.random() - 0.5) * 0.2, 0, (Math.random() - 0.5) * 0.2)
+      new THREE.Euler((Math.random() - 0.5) * 0.18, 0, (Math.random() - 0.5) * 0.18)
     );
     const restQuat = yawQuat.multiply(tiltQuat).multiply(shard.layFlatQuat.clone());
 
@@ -426,7 +446,14 @@ function triggerExplosion() {
     });
   });
 
+  // 폭발 잔상이 가라앉은 뒤 실루엣 항아리 등장 (투명도 0에서 서서히 페이드인)
   setTimeout(() => {
+    silhouetteJar = createSilhouetteMoonJar();
+    silhouetteTargetOpacity = silhouetteJar.material.opacity || 0.25;
+    silhouetteJar.material.transparent = true;
+    silhouetteJar.material.opacity = 0;
+    jarGroup.add(silhouetteJar);
+
     state.stage = 'puzzle';
     document.body.classList.add('stage-puzzle');
     puzzleHud.classList.remove('hidden');
@@ -898,74 +925,86 @@ reopenLetterBtn.addEventListener('click', () => {
 
 // ==================== 메인 애니메이션 루프 ====================
 const clock = new THREE.Clock();
+let openingElapsed = 0;
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  // Stage 1-A: 화면 중앙에서 오른쪽으로 우아하게 회전하며 대기
+  // Stage 1-A: 미세한 부유 호흡 + 커서 근접 시 은은한 반응으로 클릭 유도
   if (state.stage === 'opening') {
+    openingElapsed += dt;
     jarGroup.rotation.y += dt * 0.45;
+    jarGroup.position.y = Math.sin(openingElapsed * 1.6) * 0.035;
+    originRing.material.opacity = 0.12 + 0.08 * Math.sin(openingElapsed * 2.2);
+
+    if (intactJar) {
+      const distCenter = Math.hypot(state.mouseNDC.x, state.mouseNDC.y);
+      const hoverTarget = distCenter < 0.36 ? 0.14 : 0.02;
+      intactJar.material.emissiveIntensity +=
+        (hoverTarget - intactJar.material.emissiveIntensity) * (1 - Math.exp(-8 * dt));
+    }
   }
 
-  // Stage 1-B: 축소·빛 응축 -> 항아리와 카메라 동반 상승·가속 회전·신비로운 후광/입자·진동 -> 0.2초 정적 -> 폭발
+  // Stage 1-B: 짧은 응축 -> 초월적 부양(크기 유지·확장 + 카메라 근접) -> 0.2초 정적 -> 파쇄
   if (state.stage === 'charging') {
     state.chargeTimer += dt;
     const t = state.chargeTimer;
     if (!chargeHalo) spawnChargeHalo();
 
     if (t < 1.1) {
-      // Phase 1 (0 ~ 1.1s): 카메라 고정, 서서히 작아지며 내부 백색 빛 응축 & 신비로운 후광 발현
+      // Phase 1 (0 ~ 1.1s): 살짝 힘을 모으며(0.94) 내부 백색 빛 응축
       const p1 = t / 1.1;
       const easeInOut = p1 < 0.5 ? 2 * p1 * p1 : 1 - Math.pow(-2 * p1 + 2, 2) / 2;
-      jarGroup.scale.setScalar(1.0 - 0.38 * easeInOut);
-      jarGroup.rotation.y += dt * (0.45 + 0.45 * p1);
+      jarGroup.scale.setScalar(1.0 - 0.06 * easeInOut);
+      jarGroup.position.y = 0;
+      jarGroup.rotation.y += dt * (0.45 + 0.55 * p1);
 
       if (intactJar) {
-        intactJar.material.emissiveIntensity = 0.02 + 1.98 * easeInOut;
+        intactJar.material.emissiveIntensity = 0.02 + 1.65 * easeInOut;
       }
-      chargeLight.intensity = 4.5 * easeInOut;
-      ambientLight.intensity = 0.22 + 0.48 * easeInOut;
-      centerSpot.intensity = 2.5 + 1.5 * easeInOut;
+      chargeLight.intensity = 3.2 * easeInOut;
+      ambientLight.intensity = 0.22 + 0.15 * easeInOut;
+      centerSpot.intensity = 2.5 + 0.9 * easeInOut;
 
       if (chargeHalo) {
         chargeHalo.position.set(0, 0.1, 0);
-        chargeHalo.material.opacity = 0.48 * easeInOut;
-        const s = 3.0 + 1.2 * easeInOut;
+        chargeHalo.material.opacity = 0.42 * easeInOut;
+        const s = 3.2 + 1.0 * easeInOut;
         chargeHalo.scale.set(s, s, 1);
       }
     } else if (t < 3.0) {
-      // Phase 2 (1.1 ~ 3.0s): 작아진 채 위로 상승(카메라도 동반 상승), 회전 가속, 빛 입자·강렬한 후광, 직전 진동
+      // Phase 2 (1.1 ~ 3.0s): 크기를 되찾아 확장(1.04)하며 부양 + 카메라가 살짝 다가감
       const p2 = (t - 1.1) / 1.9;
       const easeOut = 1 - Math.pow(1 - p2, 2.0);
-      const liftY = 1.85 * easeOut;
+      const liftY = 1.65 * easeOut;
 
-      jarGroup.scale.setScalar(0.62);
-      jarGroup.rotation.y += dt * (0.9 + 9.2 * p2 * p2);
+      jarGroup.scale.setScalar(0.94 + 0.1 * easeOut);
+      jarGroup.rotation.y += dt * (1.0 + 8.5 * p2 * p2);
 
-      const shake = p2 > 0.65 ? 0.032 * ((p2 - 0.65) / 0.35) : 0;
+      const shake = p2 > 0.65 ? 0.028 * ((p2 - 0.65) / 0.35) : 0;
       jarGroup.position.set(
         (Math.random() - 0.5) * shake,
         liftY + (Math.random() - 0.5) * shake,
         (Math.random() - 0.5) * shake
       );
 
-      // 항아리가 올라갈 때 카메라도 함께 상승
-      state.camLiftY = liftY * 0.92;
-      applyCameraTransform(true);
+      state.zoomDist = 10.6 - 0.9 * easeOut;
+      state.camLiftY = liftY * 0.7;
+      applyCameraTransform(false, dt);
 
       if (intactJar) {
-        intactJar.material.emissiveIntensity = 2.0 + 3.8 * p2;
+        intactJar.material.emissiveIntensity = 1.67 + 3.4 * p2;
       }
-      chargeLight.intensity = 4.5 + 9.5 * p2;
+      chargeLight.intensity = 3.2 + 6.8 * p2;
       chargeLight.position.y = 0.2 + liftY;
-      ambientLight.intensity = 0.7 + 0.65 * p2;
-      centerSpot.intensity = 4.0 + 1.4 * p2;
+      ambientLight.intensity = 0.37 + 0.12 * p2;
+      centerSpot.intensity = 3.4 + 0.8 * p2;
 
       if (chargeHalo) {
         chargeHalo.position.set(0, liftY + 0.1, 0);
-        chargeHalo.material.opacity = 0.48 + 0.48 * p2;
-        const s = 4.2 + 3.8 * p2;
+        chargeHalo.material.opacity = 0.42 + 0.48 * p2;
+        const s = 4.2 + 3.6 * p2;
         chargeHalo.scale.set(s, s, 1);
       }
 
@@ -982,21 +1021,22 @@ function animate() {
         posAttr.needsUpdate = true;
       }
     } else if (t < 3.2) {
-      // Phase 3 (3.0 ~ 3.2s): 폭발 직전 0.2초의 짧은 정적 (최대 발광 유지)
-      jarGroup.scale.setScalar(0.62);
-      jarGroup.position.set(0, 1.85, 0);
-      state.camLiftY = 1.85 * 0.92;
-      applyCameraTransform(true);
+      // Phase 3 (3.0 ~ 3.2s): 폭발 직전 0.2초의 짧은 정적
+      jarGroup.scale.setScalar(1.04);
+      jarGroup.position.set(0, 1.65, 0);
+      state.zoomDist = 9.7;
+      state.camLiftY = 1.65 * 0.7;
+      applyCameraTransform(false, dt);
 
       if (intactJar) {
-        intactJar.material.emissiveIntensity = 5.8;
+        intactJar.material.emissiveIntensity = 5.1;
       }
-      chargeLight.intensity = 14.0;
-      chargeLight.position.y = 2.05;
+      chargeLight.intensity = 10.0;
+      chargeLight.position.y = 1.85;
       if (chargeHalo) {
-        chargeHalo.position.set(0, 1.95, 0);
-        chargeHalo.material.opacity = 0.98;
-        chargeHalo.scale.set(8.2, 8.2, 1);
+        chargeHalo.position.set(0, 1.75, 0);
+        chargeHalo.material.opacity = 0.94;
+        chargeHalo.scale.set(7.8, 7.8, 1);
       }
     } else {
       triggerExplosion();
@@ -1004,7 +1044,7 @@ function animate() {
   }
 
   if (state.stage === 'exploding') {
-    applyCameraTransform(false);
+    applyCameraTransform(false, dt);
   }
 
   // 79조각 3D 물리 비산 및 바닥 바운스 안착
