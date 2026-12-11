@@ -1,0 +1,10 @@
+{
+    "type": "module",
+    "scripts": {
+        "encrypt:letter": "node scripts/encrypt-letter.mjs",
+        "test:letter": "node scripts/test-letter-crypto.mjs"
+    },
+    "engines": {
+        "node": ">=20"
+    }
+}
